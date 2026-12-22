@@ -28,10 +28,15 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
       - run: python3 collect.py ${{ inputs.once && '--once' || '' }}
-      - name: 收集期結束就停用排程
+      # GitHub 的定時啟動可能好幾小時都不來，所以收工前自己叫下一班；
+      # 上面的 schedule 只當備援（萬一某一班異常中斷，還有機會重新接上）
+      - name: 叫下一班接手，收集期結束則停用
+        if: ${{ !inputs.once }}
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           if [ "$(date +%s)" -gt "$(date -d '2027-01-12T23:50:00+08:00' +%s)" ]; then
             gh workflow disable collect.yml --repo "$GITHUB_REPOSITORY"
+          else
+            gh workflow run collect.yml --repo "$GITHUB_REPOSITORY" --ref main
           fi
