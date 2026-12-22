@@ -1,0 +1,37 @@
+name: 收集 YouBike 資料
+on:
+  # 每小時排一個班：同時只准一個工作跑，下一個會排隊，
+  # 前一個收工就立刻接手，所以 GitHub 定時延遲也不影響
+  schedule:
+    - cron: "17 * * * *"
+  workflow_dispatch:
+    inputs:
+      once:
+        description: 只抓一次（測試）
+        type: boolean
+        default: false
+permissions:
+  contents: write   # 把資料存回 repo
+  actions: write    # 收集期結束後自動停用排程
+concurrency:
+  group: collect
+  cancel-in-progress: false
+jobs:
+  collect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main   # 排隊時資料已更新，要拿最新版而不是排隊當下的版本
+      - run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+      - run: python3 collect.py ${{ inputs.once && '--once' || '' }}
+      - name: 收集期結束就停用排程
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [ "$(date +%s)" -gt "$(date -d '2027-01-12T23:50:00+08:00' +%s)" ]; then
+            gh workflow disable collect.yml --repo "$GITHUB_REPOSITORY"
+          fi
